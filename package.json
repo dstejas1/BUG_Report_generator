@@ -1,0 +1,19 @@
+{
+  "name": "bug-report-generator",
+  "version": "1.0.0",
+  "description": "Bug Report Enhancer - AI-powered screenshot to Jira ticket",
+  "scripts": {
+    "build": "cd frontend && npm install && npm run build",
+    "dev:frontend": "cd frontend && npm run dev"
+  },
+  "dependencies": {
+    "groq-sdk": "^0.8.0",
+    "node-fetch": "^2.7.0",
+    "form-data": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node-fetch": "^2.6.11",
+    "@types/form-data": "^2.5.2",
+    "@vercel/node": "^3.0.0"
+  }
+}

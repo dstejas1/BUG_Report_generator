@@ -2,6 +2,45 @@ import { useState, useRef, DragEvent, ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
+const STORAGE_KEY = 'bugreporter_settings';
+
+interface Settings {
+    jira: {
+        projectKey: string;
+        email: string;
+        apiToken: string;
+        baseUrl: string;
+        issueType: string;
+    };
+    groq: {
+        apiKey: string;
+    };
+}
+
+function getSettings(): Settings | null {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw) as Settings;
+    } catch {
+        // ignore
+    }
+    return null;
+}
+
+function fileToBase64(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const result = reader.result as string;
+            // Strip the data URL prefix (e.g. "data:image/png;base64,")
+            const base64 = result.split(',')[1];
+            resolve(base64);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+}
+
 interface AnalysisResult {
     issueKey: string;
     issueUrl: string;
@@ -73,17 +112,30 @@ function MainPage() {
             return;
         }
 
+        const settings = getSettings();
+        if (!settings?.groq?.apiKey) {
+            setError('Groq API key not configured. Please go to Settings and add your Groq API key.');
+            return;
+        }
+        if (!settings?.jira?.baseUrl || !settings?.jira?.email || !settings?.jira?.apiToken || !settings?.jira?.projectKey) {
+            setError('Jira settings not configured. Please go to Settings and complete your Jira configuration.');
+            return;
+        }
+
         setLoading(true);
         setError(null);
         setResult(null);
 
         try {
-            const formData = new FormData();
-            formData.append('screenshot', file);
-            formData.append('notes', notes);
+            const base64 = await fileToBase64(file);
 
-            const response = await axios.post('/api/analyze', formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
+            const response = await axios.post('/api/analyze', {
+                screenshot: base64,
+                mimeType: file.type,
+                notes,
+                groqApiKey: settings.groq.apiKey,
+                jira: settings.jira,
+            }, {
                 timeout: 120000, // 2 min timeout for AI analysis
             });
 

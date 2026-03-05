@@ -15,6 +15,8 @@ interface SettingsForm {
     };
 }
 
+const STORAGE_KEY = 'bugreporter_settings';
+
 const defaultForm: SettingsForm = {
     jira: {
         projectKey: '',
@@ -28,30 +30,33 @@ const defaultForm: SettingsForm = {
     },
 };
 
+function loadFromStorage(): SettingsForm {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return { ...defaultForm, ...JSON.parse(raw) };
+    } catch {
+        // ignore
+    }
+    return { ...defaultForm };
+}
+
+function saveToStorage(settings: SettingsForm) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+}
+
 function SettingsPage() {
     const navigate = useNavigate();
 
     const [form, setForm] = useState<SettingsForm>(defaultForm);
-    const [saving, setSaving] = useState(false);
     const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
     const [testingJira, setTestingJira] = useState(false);
     const [jiraResult, setJiraResult] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
     const [testingGroq, setTestingGroq] = useState(false);
     const [groqResult, setGroqResult] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-    // Load settings on mount
+    // Load settings from localStorage on mount
     useEffect(() => {
-        const loadSettings = async () => {
-            try {
-                const response = await axios.get('/api/settings');
-                if (response.data.success) {
-                    setForm(response.data.settings);
-                }
-            } catch (err) {
-                console.error('Failed to load settings:', err);
-            }
-        };
-        loadSettings();
+        setForm(loadFromStorage());
     }, []);
 
     const updateJira = (field: keyof SettingsForm['jira'], value: string) => {
@@ -61,33 +66,25 @@ function SettingsPage() {
         }));
     };
 
-    const handleSave = async () => {
-        setSaving(true);
-        setSaveMessage(null);
-        try {
-            const response = await axios.post('/api/settings', form);
-            if (response.data.success) {
-                setSaveMessage({ type: 'success', text: 'Settings saved successfully!' });
-            } else {
-                setSaveMessage({ type: 'error', text: response.data.error || 'Failed to save' });
-            }
-        } catch (err: any) {
-            setSaveMessage({
-                type: 'error',
-                text: err.response?.data?.error || 'Failed to save settings',
-            });
-        } finally {
-            setSaving(false);
-        }
+    const handleSave = () => {
+        saveToStorage(form);
+        setSaveMessage({ type: 'success', text: 'Settings saved successfully!' });
+        setTimeout(() => setSaveMessage(null), 3000);
     };
 
     const handleTestJira = async () => {
         setTestingJira(true);
         setJiraResult(null);
+        // Save first
+        saveToStorage(form);
         try {
-            // Save first so the backend has the latest settings
-            await axios.post('/api/settings', form);
-            const response = await axios.post('/api/test-jira');
+            const response = await axios.post('/api/test-jira', {
+                jira: {
+                    baseUrl: form.jira.baseUrl,
+                    email: form.jira.email,
+                    apiToken: form.jira.apiToken,
+                },
+            });
             if (response.data.success) {
                 setJiraResult({ type: 'success', text: response.data.message });
             } else {
@@ -106,10 +103,12 @@ function SettingsPage() {
     const handleTestGroq = async () => {
         setTestingGroq(true);
         setGroqResult(null);
+        // Save first
+        saveToStorage(form);
         try {
-            // Save first so the backend has the latest settings
-            await axios.post('/api/settings', form);
-            const response = await axios.post('/api/test-groq');
+            const response = await axios.post('/api/test-groq', {
+                groqApiKey: form.groq.apiKey,
+            });
             if (response.data.success) {
                 setGroqResult({ type: 'success', text: response.data.message });
             } else {
@@ -246,15 +245,8 @@ function SettingsPage() {
                     className="btn btn-primary"
                     id="save-btn"
                     onClick={handleSave}
-                    disabled={saving}
                 >
-                    {saving ? (
-                        <>
-                            <span className="spinner" /> Saving...
-                        </>
-                    ) : (
-                        '💾 Save'
-                    )}
+                    💾 Save
                 </button>
 
                 <div className="test-buttons">
